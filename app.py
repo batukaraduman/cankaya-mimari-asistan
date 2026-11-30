@@ -48,23 +48,39 @@ st.markdown(hide_streamlit_style, unsafe_allow_html=True)
 # -----------------------------------------------------------------------------
 # 2. YARDIMCI FONKSİYONLAR
 # -----------------------------------------------------------------------------
-# Büyük boyutlu paftalarda hata almamak için PIL sınırını kaldırıyoruz
 Image.MAX_IMAGE_PIXELS = None
 
+def combine_and_optimize_paftalar(uploaded_files):
+    """Öğrencinin yüklediği çoklu paftaları alt alta tek bir görselde birleştirir ve optimize eder."""
+    images = []
+    for file in uploaded_files:
+        img = Image.open(file)
+        if img.mode in ("RGBA", "P"):
+            img = img.convert("RGB")
+        # Her bir görseli boyutlandır
+        img.thumbnail((3000, 3000), Image.Resampling.LANCZOS)
+        images.append(img)
 
-def optimize_pafta(uploaded_file):
-    """Öğrencinin yüklediği paftayı Gemini'nin okuyabileceği ideal boyuta getirir
-    ve bellek üzerinde sıkıştırarak Storage kotasını korur.
-    """
-    img = Image.open(uploaded_file)
-    if img.mode in ("RGBA", "P"):
-        img = img.convert("RGB")
+    # Resimlerin toplam yüksekliğini ve en geniş resmin genişliğini bul
+    widths, heights = zip(*(i.size for i in images))
+    total_width = max(widths)
+    max_height = sum(heights) + (len(images) - 1) * 50  # Aralara 50px beyaz boşluk
 
-    # Oranı bozmadan maksimum 3000x3000 piksele sınırla
-    img.thumbnail((3000, 3000), Image.Resampling.LANCZOS)
+    # Yeni uzun ve boş bir beyaz tuval oluştur
+    new_im = Image.new('RGB', (total_width, max_height), color=(255, 255, 255))
 
+    # Resimleri alt alta ortalayarak yapıştır
+    y_offset = 0
+    for im in images:
+        x_offset = int((total_width - im.width) / 2)
+        new_im.paste(im, (x_offset, y_offset))
+        y_offset += im.height + 50
+
+    # Birleştirilmiş final görselini optimize et
+    new_im.thumbnail((4000, 8000), Image.Resampling.LANCZOS)
+    
     output = BytesIO()
-    img.save(output, format="JPEG", quality=85, optimize=True)
+    new_im.save(output, format="JPEG", quality=85, optimize=True)
     output.seek(0)
     return output
 
@@ -113,26 +129,22 @@ def login_user(email, password):
         
         user_id = response.user.id
         
-        # user_roles tablosundan hem rolü hem de aktiflik durumunu çekiyoruz
         role_data = (
             supabase.table("user_roles").select("role, is_active").eq("user_id", user_id).execute()
         )
 
         if role_data.data:
             st.session_state.role = role_data.data[0].get("role", "student")
-            # Eğer is_active sütunu boş dönerse güvenlik için True varsayıyoruz
             is_active = role_data.data[0].get("is_active", True)
         else:
             st.session_state.role = "student"
             is_active = True
 
-        # KİLİT NOKTASI: Eğer kullanıcı pasif durumdaysa girişi reddet
         if not is_active:
-            supabase.auth.sign_out() # Oturumu anında iptal et
+            supabase.auth.sign_out() 
             st.error("Eski dönem hesabınız kilitlenmiştir. Verileriniz arşivde korunmaktadır.")
-            return # Fonksiyonu durdur ve sisteme alma
+            return 
 
-        # Kullanıcı aktifse (admin veya yeni öğrenci) girişe izin ver
         st.session_state.logged_in = True
         st.session_state.user = response.user
         st.session_state.access_token = response.session.access_token
@@ -195,11 +207,8 @@ def main_app():
         if st.button("Çıkış Yap"):
             logout_user()
 
-    # --- EKRAN 1: YÖNETİCİ PANELİ ---
     if st.session_state.role == "admin" and view_mode == "Yönetici Paneli":
         st.title("👨‍🏫 Eğitmen Kontrol Paneli")
-
-        # Hoca Paneli Dönem Filtresi
         secilen_donem = st.selectbox(
             "📅 Görüntülemek İstediğiniz Dönem:", ["26-27_Guz", "25-26_Bahar"]
         )
@@ -287,23 +296,29 @@ def main_app():
         except Exception as e:
             st.error(f"Veri hatası: {e}")
 
-    # --- EKRAN 2: ÖĞRENCİ GÖRÜNÜMÜ ---
     else:
         st.title("🏛️ Proje Yükleme Alanı")
         tab1, tab2 = st.tabs(["📤 Proje Yükle", "🗂️ Geçmiş Projelerim"])
 
         with tab1:
             st.subheader("Yeni Proje Analizi")
-            uploaded_file = st.file_uploader(
-                "Proje Paftanızı Yükleyin", type=["png", "jpg", "jpeg"]
+            
+            # MULTIPLE FILES ALLOWED HERE
+            uploaded_files = st.file_uploader(
+                "Proje Paftalarınızı Yükleyin (Birden fazla seçebilirsiniz)", 
+                type=["png", "jpg", "jpeg"],
+                accept_multiple_files=True
             )
 
-            if uploaded_file:
+            if uploaded_files:
                 col_left, col_right = st.columns([1, 1.5])
 
                 with col_left:
+                    # Sadece ilk görseli önizleme olarak gösteriyoruz
                     st.image(
-                        uploaded_file, caption="Yüklenecek Çizim", use_container_width=True
+                        uploaded_files[0], 
+                        caption=f"{len(uploaded_files)} çizim seçildi. (İlk görsel gösteriliyor)", 
+                        use_container_width=True
                     )
                     submit_button = st.button(
                         "📤 Analize Gönder", use_container_width=True
@@ -312,17 +327,17 @@ def main_app():
                 with col_right:
                     if submit_button:
                         with st.spinner(
-                            "1/3: Çiziminiz optimize ediliyor ve sisteme yükleniyor..."
+                            "1/3: Çizimleriniz birleştiriliyor ve sisteme yükleniyor..."
                         ):
                             try:
-                                # Görsel bellekte sıkıştırılıp optimize ediliyor
-                                optimized_file = optimize_pafta(uploaded_file)
+                                # Çoklu görselleri birleştiren fonksiyon devrede
+                                optimized_file = combine_and_optimize_paftalar(uploaded_files)
 
                                 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
                                 guvenli_isim = re.sub(
-                                    r"[^a-zA-Z0-9_.-]", "", uploaded_file.name.replace(" ", "_")
+                                    r"[^a-zA-Z0-9_.-]", "", uploaded_files[0].name.replace(" ", "_")
                                 )
-                                file_name = f"{timestamp}_{guvenli_isim}"
+                                file_name = f"multi_{timestamp}_{guvenli_isim}"
 
                                 file_bytes = optimized_file.getvalue()
                                 supabase.storage.from_("project-files").upload(
@@ -334,7 +349,6 @@ def main_app():
                                     "project-files"
                                 ).get_public_url(file_name)
 
-                                # Yeni yüklenen projeler otomatik olarak güncel dönem (26-27_Guz) ile kaydedilir
                                 project_data = {
                                     "user_id": st.session_state.user.id,
                                     "user_email": st.session_state.user.email,
@@ -360,7 +374,7 @@ def main_app():
                             with st.spinner(
                                 "2/2: Uzman YZ çiziminizi inceliyor. Lütfen bekleyin..."
                             ):
-                                max_attempts = 25
+                                max_attempts = 45 # Süre aşımı hatasını çözmek için limit artırıldı
                                 ai_data = None
 
                                 for attempt in range(max_attempts):
