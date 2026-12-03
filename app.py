@@ -8,7 +8,7 @@ import pandas as pd
 import requests
 from supabase import Client, create_client
 import streamlit as st
-import fitz  # PyMuPDF kütüphanesi (PDF işleme için)
+from pdf2image import convert_from_bytes # YENİ KÜTÜPHANE
 
 # -----------------------------------------------------------------------------
 # 1. AYARLAR VE KURULUM
@@ -57,13 +57,10 @@ def extract_images_from_uploads(uploaded_files):
         file_bytes = file.getvalue()
         
         if file.name.lower().endswith('.pdf'):
-            doc = fitz.open(stream=file_bytes, filetype="pdf")
-            for page_num in range(len(doc)):
-                page = doc.load_page(page_num)
-                pix = page.get_pixmap(matrix=fitz.Matrix(2, 2))
-                img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-                images.append(img)
-            doc.close()
+            # pdf2image ile dönüştürme (dpi=200 yeterli netliği sağlar ve RAM'i korur)
+            pdf_pages = convert_from_bytes(file_bytes, dpi=200)
+            for page in pdf_pages:
+                images.append(page)
         else:
             img = Image.open(BytesIO(file_bytes))
             if img.mode in ("RGBA", "P"): 
