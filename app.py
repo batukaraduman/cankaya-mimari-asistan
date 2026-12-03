@@ -255,6 +255,7 @@ def main_app():
                     c1, c2 = st.columns([1, 1])
                     with c1:
                         st.image(sel_row["Resim"], caption="Öğrenci Çizimi", use_container_width=True)
+                        st.markdown(f"**[🔍 Çizimi Tam Boyutta Yakınlaştırarak İncelemek İçin Tıklayın]({sel_row['Resim']})**")
                     with c2:
                         st.markdown("### 📝 Yapay Zeka Raporu")
                         if sel_row["Detay"]:
@@ -368,6 +369,7 @@ def main_app():
                             c1, c2 = st.columns([1, 2])
                             with c1:
                                 st.image(p["image_url"], use_container_width=True)
+                                st.markdown(f"[🔍 Tam Boyutta Aç]({p['image_url']})")
                             with c2:
                                 if ai_data:
                                     st.info(f"**Yorum:**\n{ai_data.get('yorum','-')}")
