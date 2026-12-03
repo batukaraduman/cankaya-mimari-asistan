@@ -1,5 +1,5 @@
-streamlit
+pdf2imagestreamlit
 supabase
 pandas
 requests
-PyMuPDF==1.23.8
+pdf2image
