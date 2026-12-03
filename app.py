@@ -284,6 +284,14 @@ def main_app():
             if uploaded_files:
                 col_left, col_right = st.columns([1, 1.5])
                 with col_left:
+                    # --- ÖNİZLEME KISMI GERİ GELDİ ---
+                    ilk_dosya = uploaded_files[0]
+                    if ilk_dosya.name.lower().endswith('.pdf'):
+                        st.info("📄 PDF belgesi seçildi. Çizim detayları analizden sonra gösterilecektir.")
+                    else:
+                        st.image(ilk_dosya, caption="Seçilen İlk Görsel", use_container_width=True)
+                    # ----------------------------------
+                    
                     st.info(f"{len(uploaded_files)} adet dosya seçildi. PDF sayfaları da dahil tüm çizimleriniz otomatik birleştirilecektir.")
                     submit_button = st.button("📤 Analize Gönder", use_container_width=True)
 
