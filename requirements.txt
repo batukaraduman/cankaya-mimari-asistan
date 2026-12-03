@@ -1,4 +1,4 @@
-pdf2imagestreamlit
+streamlit
 supabase
 pandas
 requests
